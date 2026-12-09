@@ -19,9 +19,8 @@ module maze(
     input [4:0]p2row,
     input [5:0]p2col,
     output pwall2,
-    input [4:0]grow,
-    input [5:0]gcol,
-    output [3:0]gwall
+    input [4:0]g1row,input [5:0]g1col,output [3:0]g1wall,
+    input [4:0]g2row,input [5:0]g2col,output [3:0]g2wall
     );
     reg [39:0]wallmap[0:29];//共30列，每列40bits 1=牆 0等於路
     reg [39:0]beaninit[0:29];//共30列，每列40bits
@@ -94,10 +93,14 @@ module maze(
 	assign rbean=beanmap[rrow][39-rcol];
 	assign pwall=wallmap[prow][39-pcol];
 	assign pwall2=wallmap[p2row][39-p2col];
-	assign gwall[0]=wallmap[grow][38-gcol];
-	assign gwall[1]=wallmap[grow+1][39-gcol];
-	assign gwall[2]=wallmap[grow][40-gcol];
-	assign gwall[3]=wallmap[grow-1][39-gcol];
+	assign g1wall[0]=wallmap[g1row][38-g1col];// 右
+    assign g1wall[1]=wallmap[g1row+1][39-g1col];// 下
+    assign g1wall[2]=wallmap[g1row][40-g1col];// 左
+    assign g1wall[3]=wallmap[g1row-1][39-g1col];// 上
+    assign g2wall[0]=wallmap[g2row][38-g2col];
+    assign g2wall[1]=wallmap[g2row+1][39-g2col];
+    assign g2wall[2]=wallmap[g2row][40-g2col];
+    assign g2wall[3]=wallmap[g2row-1][39-g2col];
 	
 	integer i;
 	always @(posedge clk or negedge reset)begin
