@@ -1,0 +1,16 @@
+# Vivado 自動產生的檔案（不用上傳，打開專案會重新產生）
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.runs/
+*.gen/
+.Xil/
+*.jou
+*.log
+*.str
+*.backup.*
+webtalk*
+vivado_pid*
+
+# 要上傳的：*.xpr、*.srcs/（.v、.xdc、IP 的 .xci、.coe）
