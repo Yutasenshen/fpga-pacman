@@ -7,6 +7,7 @@ module maze(
     input [5:0]rcol,
     output rwall,
     output rbean,
+    output rpower,//this cell is a power pellet (render draws a big dot)
     input [4:0]prow,//給小精靈查詢
     input [5:0]pcol,
     output pwall,
@@ -14,6 +15,7 @@ module maze(
     input [4:0]eatrow,
     input [5:0]eatcol,
     output reg ate,
+    output reg atepower,//the eaten dot was a power pellet (ate is also 1)
     input refill,//給game
     output reg[8:0]beannum,
     input [4:0]p2row,
@@ -91,6 +93,12 @@ module maze(
 	end
 	assign rwall=wallmap[rrow][39-rcol];
 	assign rbean=beanmap[rrow][39-rcol];
+
+	//power pellets: the dots in the 4 corners (rows 3, 28 x cols 1, 38)
+	//no extra array: they stay in beanmap, a pellet is recognized by its position only
+	wire rcorner=(rrow==5'd3||rrow==5'd28)&&(rcol==6'd1||rcol==6'd38);
+	wire ecorner=(eatrow==5'd3||eatrow==5'd28)&&(eatcol==6'd1||eatcol==6'd38);
+	assign rpower=rbean&&rcorner;//dot still here and in a corner -> draw as power pellet
 	assign pwall=wallmap[prow][39-pcol];
 	assign pwall2=wallmap[p2row][39-p2col];
 	assign g1wall[0]=wallmap[g1row][38-g1col];// 右
@@ -110,21 +118,25 @@ module maze(
 	       end
 	       beannum<=9'd367;
 	       ate<=1'b0;
+	       atepower<=1'b0;
 	   end
 	   else if(refill)begin
 	      for(i=0;i<30;i=i+1)begin
 	           beanmap[i]<=beaninit[i];
 	       end
 	       beannum<=9'd367;
-	       ate<=1'b0; 
+	       ate<=1'b0;
+	       atepower<=1'b0;
 	   end
 	   else if(eat==1'b1&&beanmap[eatrow][39-eatcol]==1'b1)begin
 	       beanmap[eatrow][39-eatcol]<=1'b0;
 	       beannum<=beannum-1'b1;
 	       ate<=1'b1;
+	       atepower<=ecorner;//eaten dot is in a corner -> power pellet
 	   end
 	   else begin
 	       ate<=1'b0;
+	       atepower<=1'b0;
 	   end
 	end
 endmodule

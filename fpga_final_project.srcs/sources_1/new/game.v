@@ -10,13 +10,19 @@ module game(
     input [9:0]g2x,
     input [9:0]g2y,
     input ate,
+    input atepower,//ate a power pellet (1-cycle pulse from maze)
     input [8:0]beannum,
     output run,
     output reg respawn,
     output reg refill,
     output reg [2:0]state,
     output reg [1:0]lives,
-    output reg [15:0]score
+    output reg [15:0]score,
+    output fright1,//ghost 1 is blue now (can be eaten)
+    output fright2,//ghost 2 is blue now
+    output pwarn,//less than 1.5 s of power left (render flashes white)
+    output g1eaten,//ghost 1 eaten -> back to start (same cycle as g1back)
+    output g2eaten
     );
     localparam IDLE=3'd0,READY=3'd1,PLAY=3'd2,PAUSE=3'd3,DEAD=3'd4,WIN=3'd5,OVER=3'd6;
 
@@ -34,7 +40,23 @@ module game(
     wire [9:0]dy2=(pacy>g2y)?(pacy-g2y):(g2y-pacy);
     wire hit1=(dx1<10'd8)&&(dy1<10'd8);
     wire hit2=(dx2<10'd8)&&(dy2<10'd8);
-    wire caught=hit1||hit2;
+
+    //power pellet: ghosts turn blue for 5 s; touching a blue ghost eats it
+    reg [8:0]ptimer;//ticks left (300 ticks of clk_60 = 5 s), 0 = no effect
+    reg g1back,g2back;//already eaten during this pellet -> normal ghost after respawn
+    wire power=(ptimer!=9'd0);
+    assign fright1=power&&!g1back;
+    assign fright2=power&&!g2back;
+    assign pwarn=power&&(ptimer<9'd90);//90 ticks = 1.5 s
+    wire kill1=hit1&&!fright1;//touching a normal ghost -> caught
+    wire kill2=hit2&&!fright2;
+    wire caught=kill1||kill2;
+    wire eatg1=(state==PLAY)&&hit1&&fright1&&!caught;//touching a blue ghost -> eat it (dies if the other one catches at the same time)
+    wire eatg2=(state==PLAY)&&hit2&&fright2&&!caught;
+    //must not be delayed by a cycle: g1back becomes 1 in the same cycle (ghost turns normal),
+    //if the ghost moved back one cycle later it would still overlap Pac-Man -> wrongly counted as caught
+    assign g1eaten=eatg1;
+    assign g2eaten=eatg2;
 
     assign run=(state==PLAY);//只有PLAY會動
 
@@ -113,7 +135,38 @@ module game(
         end
     end
 
-    //分數：吃一顆 +10
+    //power pellet timer (frozen during PAUSE)
+    always @(posedge clk or negedge reset)begin
+        if(!reset)begin
+            ptimer<=9'd0;g1back<=1'b0;g2back<=1'b0;
+        end
+        else if(state!=PLAY&&state!=PAUSE)begin   // dead / win / game over -> cancel the effect
+            ptimer<=9'd0;g1back<=1'b0;g2back<=1'b0;
+        end
+        else if(state==PLAY)begin
+            if(atepower)begin                     // pellet eaten (again) -> restart 5 s, both ghosts blue
+                ptimer<=9'd300;g1back<=1'b0;g2back<=1'b0;
+            end
+            else begin
+                if(power)ptimer<=ptimer-1'b1;
+                if(eatg1)g1back<=1'b1;            // an eaten ghost is normal after respawn
+                if(eatg2)g2back<=1'b1;
+            end
+        end
+    end
+
+    //score (BCD): dot +10, power pellet +50, ghost +200
+    //the ones digit score[3:0] is always 0, so adding starts at the tens digit
+    wire [3:0]add_t=atepower?4'd5:ate?4'd1:4'd0;                     // amount added to the tens digit
+    wire [3:0]add_h=(eatg1&&eatg2)?4'd4:(eatg1||eatg2)?4'd2:4'd0;    // amount added to the hundreds digit (one ghost = 2)
+    wire [4:0]sum_t=score[7:4]+add_t;                                // tens sum (max 9+5=14)
+    wire c_t=(sum_t>5'd9);                                           // tens carry
+    wire [4:0]new_t=c_t?(sum_t-5'd10):sum_t;
+    wire [4:0]sum_h=score[11:8]+add_h+c_t;                           // hundreds sum (max 9+4+1=14)
+    wire c_h=(sum_h>5'd9);                                           // hundreds carry
+    wire [4:0]new_h=c_h?(sum_h-5'd10):sum_h;
+    wire [4:0]sum_k=score[15:12]+c_h;                                // thousands
+    wire [4:0]new_k=(sum_k>5'd9)?5'd0:sum_k;                         // above 9990 -> thousands wraps to 0
     always @(posedge clk or negedge reset)begin
         if (!reset)begin
             score<=16'h0000;
@@ -121,21 +174,8 @@ module game(
         else if(state==OVER&&press)begin
             score<=16'h0000;           // 重新開始時歸零
         end
-        else if(ate)begin
-            if (score[7:4]!=4'd9)
-                score[7:4]<=score[7:4]+1'b1;
-            else begin
-                score[7:4]<=4'd0;
-                if (score[11:8]!=4'd9)
-                    score[11:8]<=score[11:8]+1'b1;
-                else begin
-                    score[11:8]<=4'd0;
-                    if (score[15:12]!=4'd9)
-                        score[15:12]<=score[15:12]+1'b1;
-                    else
-                        score[15:12]<=4'd0;
-                end
-            end
+        else if(add_t!=4'd0||add_h!=4'd0)begin
+            score<={new_k[3:0],new_h[3:0],new_t[3:0],4'd0};
         end
     end
 endmodule
