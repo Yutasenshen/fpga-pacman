@@ -10,7 +10,9 @@ module top(
     output vga_vs_pin,
     output [3:0] vga_R_Data_pin,
     output [3:0] vga_G_Data_pin,
-    output [3:0] vga_B_Data_pin
+    output [3:0] vga_B_Data_pin,
+    output audio_pwm_o,         // audio PWM (T1) -> on-board filter -> headphone jack
+    output audio_sd_o           // audio amp shutdown (M6), 1 = on
     );
 
     // ===== 時脈 =====
@@ -57,14 +59,17 @@ module top(
     wire [2:0] state;
     wire [1:0] lives;
     wire [15:0] score;
+    wire rpower, atepower;              // power pellet: for render, eaten pulse
+    wire fright1, fright2, pwarn;       // ghosts blue, flash white near the end
+    wire g1eaten, g2eaten;              // ghost eaten -> back to start
 
     // ===== 迷宮 =====
     maze u_maze(
         .clk(clk_60),
         .reset(sys_rst_n),
-        .rrow(rrow), .rcol(rcol), .rwall(rwall), .rbean(rbean),
+        .rrow(rrow), .rcol(rcol), .rwall(rwall), .rbean(rbean), .rpower(rpower),
         .prow(prow), .pcol(pcol), .pwall(pwall),
-        .eat(eat), .eatrow(eatrow), .eatcol(eatcol), .ate(ate),
+        .eat(eat), .eatrow(eatrow), .eatcol(eatcol), .ate(ate), .atepower(atepower),
         .refill(refill), .beannum(beannum),
         .p2row(p2row), .p2col(p2col), .pwall2(pwall2),
         .g1row(g1row), .g1col(g1col), .g1wall(g1wall),
@@ -90,6 +95,7 @@ module top(
         .reset(sys_rst_n),
         .run(run),
         .respawn(respawn),
+        .fright(fright1), .eaten(g1eaten),
         .pacx(pacx), .pacy(pacy),
         .gx(g1x), .gy(g1y), .gdir(g1dir),
         .grow(g1row), .gcol(g1col), .gwall(g1wall)
@@ -100,6 +106,7 @@ module top(
         .reset(sys_rst_n),
         .run(run),
         .respawn(respawn),
+        .fright(fright2), .eaten(g2eaten),
         .pacx(pacx), .pacy(pacy),
         .gx(g2x), .gy(g2y), .gdir(g2dir),
         .grow(g2row), .gcol(g2col), .gwall(g2wall)
@@ -114,13 +121,16 @@ module top(
         .g1x(g1x), .g1y(g1y),
         .g2x(g2x), .g2y(g2y),
         .ate(ate),
+        .atepower(atepower),
         .beannum(beannum),
         .run(run),
         .respawn(respawn),
         .refill(refill),
         .state(state),
         .lives(lives),
-        .score(score)
+        .score(score),
+        .fright1(fright1), .fright2(fright2), .pwarn(pwarn),
+        .g1eaten(g1eaten), .g2eaten(g2eaten)
     );
 
     // ===== 畫面 =====
@@ -132,6 +142,7 @@ module top(
         .pacx(pacx), .pacy(pacy), .pacdir(pacdir),
         .g1x(g1x), .g1y(g1y), .g2x(g2x), .g2y(g2y),
         .state(state), .lives(lives),
+        .rpower(rpower), .fright1(fright1), .fright2(fright2), .pwarn(pwarn),
         .r(vga_R_Data_pin), .g(vga_G_Data_pin), .b(vga_B_Data_pin)
     );
 
@@ -144,5 +155,17 @@ module top(
         .seg_cs(seg_cs),
         .seg_data_0(seg_data_0),
         .seg_data_1(seg_data_1)
+    );
+
+    // ===== sound =====
+    sound u_sound(
+        .clk(sys_clk_in),               // 100 MHz for tone generation
+        .clk60(clk_60),                 // game events come from clk_60
+        .reset(sys_rst_n),
+        .state(state),
+        .ate(ate), .atepower(atepower),
+        .geaten(g1eaten | g2eaten),
+        .audio_pwm_o(audio_pwm_o),
+        .audio_sd_o(audio_sd_o)
     );
 endmodule
